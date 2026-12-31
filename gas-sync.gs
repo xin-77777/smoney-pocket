@@ -144,47 +144,83 @@ function doPost(e) {
 
 function readSummaryCategories_(sheet) {
   const lastRow = sheet.getLastRow();
-  const lastCol = Math.min(sheet.getLastColumn(), 15);
+  const lastCol = Math.min(sheet.getLastColumn(), 20);
   if (lastRow < 2 || lastCol < 1) return [];
 
   const values = sheet.getRange(1, 1, lastRow, lastCol).getDisplayValues();
-  let headerRowIdx = -1;
-  let catColIdx = -1;
+  const isJunk = function (val) {
+    if (!val || /^[\d,.$¥₩%+-]+$/.test(val)) return true;
+    return CROSS_YEAR_CONFIG.EXCLUDE_WORDS.some(function (w) {
+      return val === w || val.indexOf(w) === 0;
+    });
+  };
 
-  const scanLimit = Math.min(10, values.length);
-  for (let r = 0; r < scanLimit; r++) {
+  // 輔助：從指定 (startRow, col) 往下收集連續有效類別，遇到總計列或連續兩列空白即停止
+  const collectDown = function (startRow, col) {
+    const seen = {};
+    const list = [];
+    let emptyStreak = 0;
+    for (let r = startRow; r < values.length; r++) {
+      const val = String(values[r][col] || '').trim();
+      if (!val) {
+        emptyStreak++;
+        if (emptyStreak >= 2 && list.length > 0) break;
+        continue;
+      }
+      emptyStreak = 0;
+      if (/^(總計|合計|小計|總支出|總收入)/.test(val)) {
+        if (list.length > 0) break;
+        continue;
+      }
+      if (isJunk(val)) continue;
+      if (!seen[val]) {
+        seen[val] = true;
+        list.push(val);
+      }
+    }
+    return list;
+  };
+
+  // 策略 1：掃描整個工作表所有符合標題關鍵字的儲存格，挑選下方有效類別數量最多的那一欄
+  let bestList = [];
+  for (let r = 0; r < values.length; r++) {
     for (let c = 0; c < values[r].length; c++) {
       const text = String(values[r][c] || '').trim();
-      if (!text) continue;
+      if (!text || text.length > 12) continue;
       const isHeader = CROSS_YEAR_CONFIG.CATEGORY_HEADER_KEYWORDS.some(function (kw) {
         return text === kw || text.indexOf(kw) !== -1;
       });
       if (isHeader) {
-        headerRowIdx = r;
-        catColIdx = c;
-        break;
+        const candidate = collectDown(r + 1, c);
+        if (candidate.length > bestList.length) {
+          bestList = candidate;
+        }
       }
     }
-    if (catColIdx !== -1) break;
   }
 
-  if (catColIdx === -1) { headerRowIdx = 0; catColIdx = 0; }
-
-  const seen = {};
-  const categories = [];
-  for (let r = headerRowIdx + 1; r < values.length; r++) {
-    const val = String(values[r][catColIdx] || '').trim();
-    if (!val || /^[\d,.$¥₩+-]+$/.test(val)) continue;
-    const excluded = CROSS_YEAR_CONFIG.EXCLUDE_WORDS.some(function (w) {
-      return val === w || val.indexOf(w) === 0;
-    });
-    if (excluded) continue;
-    if (!seen[val]) {
-      seen[val] = true;
-      categories.push(val);
+  // 策略 2（備援）：若標題名稱不同，直接尋找包含「餐飲 / 保險 / 稅金 / 家用」等常見類別的欄位
+  if (bestList.length < 3) {
+    const anchors = ['餐飲', '保險', '稅金', '家用', '醫療保健', '3C產品'];
+    for (let r = 0; r < values.length; r++) {
+      for (let c = 0; c < values[r].length; c++) {
+        const text = String(values[r][c] || '').trim();
+        if (anchors.indexOf(text) !== -1) {
+          // 往上找該區塊起始列
+          let topRow = r;
+          while (topRow > 0 && String(values[topRow - 1][c] || '').trim() !== '' && !isJunk(String(values[topRow - 1][c] || '').trim())) {
+            topRow--;
+          }
+          const candidate = collectDown(topRow, c);
+          if (candidate.length > bestList.length) {
+            bestList = candidate;
+          }
+        }
+      }
     }
   }
-  return categories;
+
+  return bestList;
 }
 
 function writeCrossYearTransaction_(tx) {
