@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="12" cy="12" r="2.8" fill="#EFE6D5"/>
+    </pattern>
+  </defs>
+  <!-- Background -->
+  <rect width="512" height="512" rx="108" fill="#FFD43B"/>
+  <rect width="512" height="512" rx="108" fill="url(#dots)" opacity="0.65"/>
+  <!-- Outer Comic Frame -->
+  <rect x="20" y="20" width="472" height="472" rx="92" fill="none" stroke="#1A1A1A" stroke-width="18"/>
+
+  <!-- Hard Shadow for Notebook -->
+  <rect x="116" y="96" width="296" height="336" rx="34" fill="#1A1A1A"/>
+  <!-- Notebook Body -->
+  <rect x="98" y="78" width="296" height="336" rx="34" fill="#FFFDF5" stroke="#1A1A1A" stroke-width="14"/>
+  <!-- Spine Accent -->
+  <path d="M98 112 C98 93 113 78 132 78 L156 78 L156 414 L132 414 C113 414 98 399 98 380 Z" fill="#FF6B6B" stroke="#1A1A1A" stroke-width="14"/>
+
+  <!-- Coin Badge Shadow -->
+  <circle cx="286" cy="242" r="88" fill="#1A1A1A"/>
+  <!-- Coin Badge -->
+  <circle cx="274" cy="230" r="88" fill="#20C997" stroke="#1A1A1A" stroke-width="14"/>
+  <circle cx="274" cy="230" r="64" fill="#FFD43B" stroke="#1A1A1A" stroke-width="10"/>
+
+  <!-- Dollar / Money Sign -->
+  <text x="274" y="264" text-anchor="middle" font-family="Arial Black, Impact, sans-serif" font-weight="900" font-size="102" fill="#1A1A1A">$</text>
+
+  <!-- Comic Sparkle -->
+  <path d="M396 108 L408 136 L436 148 L408 160 L396 188 L384 160 L356 148 L384 136 Z" fill="#FF6B6B" stroke="#1A1A1A" stroke-width="10" stroke-linejoin="round"/>
+</svg>

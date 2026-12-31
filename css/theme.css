@@ -1,0 +1,184 @@
+/* ==========================================================================
+   簡單記帳 SMoney — 復古美漫紙感普普風（Retro Comic Pop-Art）主題系統
+   ========================================================================== */
+
+:root {
+  /* 畫布與紙感紋理（日間） */
+  --bg-paper: #FFFDF5;
+  --dot-color: #EFE6D5;
+  --surface: #FFFFFF;
+  --surface-alt: #FFF9E6;
+  --surface-subtle: #F7F3E6;
+
+  /* 漫畫墨線與硬邊立體陰影 */
+  --ink: #1A1A1A;
+  --ink-muted: #52525B;
+  --border-color: #1A1A1A;
+  --shadow-color: #1A1A1A;
+  --border-w: 2.5px;
+  --shadow-hard: 4px 4px 0px var(--shadow-color);
+  --shadow-hard-sm: 3px 3px 0px var(--shadow-color);
+  --shadow-hard-active: 2px 2px 0px var(--shadow-color);
+
+  /* 招牌主色與語意色 */
+  --yellow: #FFD43B;
+  --yellow-deep: #FCC419;
+  --coral: #FF6B6B;
+  --coral-deep: #FA5252;
+  --mint: #20C997;
+  --mint-deep: #12B886;
+
+  /* 分類漫畫貼紙五色 */
+  --sticker-blue: #74C0FC;
+  --sticker-purple: #B197FC;
+  --sticker-pink: #FAA2C1;
+  --sticker-yellow: #FFD43B;
+  --sticker-mint: #63E6BE;
+
+  /* 看板與導覽列 */
+  --header-bg: #FFD43B;
+  --header-ink: #1A1A1A;
+  --nav-bg: #FFFFFF;
+  --nav-active-bg: #FFD43B;
+  --nav-active-ink: #1A1A1A;
+
+  /* 圓角與間距 */
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 20px;
+  --radius-pill: 999px;
+
+  /* 字體設定（純離線系統字型堆疊） */
+  --font-sans: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-num: "SF Pro Rounded", "Arial Rounded MT Bold", "Segoe UI", system-ui, sans-serif;
+
+  /* 安全區域 */
+  --nav-height: 76px;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* 夜間深色主題（復古深炭漫畫紙感） */
+[data-theme="dark"] {
+  --bg-paper: #18181B;
+  --dot-color: #27272A;
+  --surface: #232329;
+  --surface-alt: #2C2C34;
+  --surface-subtle: #1F1F24;
+
+  --ink: #F4F4F5;
+  --ink-muted: #A1A1AA;
+  --border-color: #D4D4D8;
+  --shadow-color: #09090B;
+
+  /* 頂部漫畫看板維持活力黃與黑字，呈現高辨識美漫招牌 */
+  --header-bg: #FFD43B;
+  --header-ink: #1A1A1A;
+  --nav-bg: #232329;
+  --nav-active-bg: #FFD43B;
+  --nav-active-ink: #1A1A1A;
+}
+
+/* Reset & 基礎排版 */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html {
+  font-size: 16px;
+  height: 100%;
+  background-color: var(--bg-paper);
+}
+
+body {
+  margin: 0;
+  min-height: 100%;
+  font-family: var(--font-sans);
+  color: var(--ink);
+  background-color: var(--bg-paper);
+  /* 半色調漫畫網點（Halftone Dots：點徑 1.2px、間距 14px） */
+  background-image: radial-gradient(var(--dot-color) 1.2px, transparent 1.2px);
+  background-size: 14px 14px;
+  background-attachment: fixed;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  user-select: none;
+}
+
+.num-font {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+/* App 外殼（行動優先，桌面端置中呈現漫畫冊比例） */
+.app-shell {
+  max-width: 520px;
+  margin: 0 auto;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+@media (min-width: 560px) {
+  .app-shell {
+    border-left: var(--border-w) solid var(--border-color);
+    border-right: var(--border-w) solid var(--border-color);
+    background-color: var(--bg-paper);
+    background-image: radial-gradient(var(--dot-color) 1.2px, transparent 1.2px);
+    background-size: 14px 14px;
+    box-shadow: 0 0 40px rgba(0, 0, 0, 0.12);
+  }
+}
+
+.app-main {
+  flex: 1;
+  padding: 14px 14px calc(var(--nav-height) + var(--safe-bottom) + 22px);
+}
+
+.tab-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: comicPopIn 0.18s ease-out;
+}
+
+.tab-panel[hidden] {
+  display: none !important;
+}
+
+@keyframes comicPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* 隱藏捲軸但保留橫向滑動 */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
