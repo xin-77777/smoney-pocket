@@ -83,6 +83,7 @@ export async function uploadPendingTransactions() {
     const fullDate = normalizeDateStr(tx.date);
     const parsedDate = parseDateStr(fullDate);
     const adYear = parsedDate.getFullYear();
+    const sheetCategory = cat.sheetName || tx.category || cat.label || cat.name;
 
     payloadItems.push({
       id: tx.id,
@@ -91,7 +92,8 @@ export async function uploadPendingTransactions() {
       rocYear: toROCYear(adYear),
       month: parsedDate.getMonth() + 1,
       type: tx.type,
-      categoryName: cat.name,
+      category: sheetCategory,
+      categoryName: sheetCategory,
       amount: tx.amount,
       amountTWD: ledger.currency === 'TWD' ? tx.amount : toTWD(tx.amount, ledger),
       currency: ledger.currency,

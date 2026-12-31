@@ -142,14 +142,16 @@ export function createSettingsView(ctx) {
 
   async function handleSafeAppUpdate() {
     try {
-      ctx.showToast('正在清除舊版介面快取（保留所有記帳資料）...');
-      if ('serviceWorker' in navigator) {
-        const regs = await navigator.serviceWorker.getRegistrations();
-        await Promise.all(regs.map((r) => r.unregister()));
-      }
+      ctx.showToast('正在清除舊版介面快取（嚴格保留 smoney_records 記帳資料）...');
+      // 嚴格禁止呼叫 localStorage.clear()：僅清除 Cache Storage 與重新註冊 Service Worker
       if ('caches' in window) {
         const keys = await caches.keys();
         await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister()));
+        await navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
       }
       setTimeout(() => {
         window.location.reload();
@@ -169,6 +171,7 @@ export function createSettingsView(ctx) {
     const isDark = store.state.theme === 'dark';
     const gasUrl = store.state.gasSync?.webAppUrl || '';
     const queueCount = store.getSyncQueue().length;
+    const totalSavedRecords = store.state.transactions.length;
     const viewingYear = ctx.getViewingYear();
     const rocYear = toROCYear(viewingYear);
     const yearOptions = getYearOptions(viewingYear);
@@ -266,8 +269,11 @@ export function createSettingsView(ctx) {
       <div class="comic-card">
         <div class="section-heading">
           <h2 class="section-heading__title">💾 資料備份與還原</h2>
-          <span class="section-heading__badge num-font">共 ${store.state.transactions.length} 筆</span>
+          <span class="hp-status-tag hp-status-tag--safe num-font" id="st-local-records-badge">本機已儲存 ${totalSavedRecords} 筆</span>
         </div>
+        <p style="margin:0 0 10px; font-size:13px; font-weight:700; color:var(--ink-muted);">
+          所有帳務皆獨立保存於本機固定鍵值 <code>smoney_records</code>，版本更新不會覆蓋既有紀錄。
+        </p>
         <div class="settings-stack">
           <div class="settings-btn-grid">
             <button type="button" class="comic-btn comic-btn--mint" id="st-export-btn">📤 匯出 JSON 備份</button>
@@ -284,10 +290,10 @@ export function createSettingsView(ctx) {
       <div class="comic-card comic-card--alt">
         <div class="section-heading">
           <h2 class="section-heading__title">🛡️ PWA 離線安全更新</h2>
-          <span class="section-heading__badge">v1.3.0</span>
+          <span class="section-heading__badge">v1.4.0</span>
         </div>
         <p style="margin:0 0 12px; font-size:14px; font-weight:700; color:var(--ink-muted);">
-          點擊下方按鈕僅會清除 Service Worker 與 Cache Storage 介面快取並重新整理，<strong>完整保留 localStorage 內的帳務、設定與 GAS 同步網址</strong>。
+          本機目前安全保存 <strong class="num-font">${totalSavedRecords} 筆</strong> 帳務（<code>smoney_records</code>）。點擊下方按鈕僅清除 Cache Storage 與重新註冊 Service Worker，<strong>絕不清除 localStorage 資料</strong>。
         </p>
         <button type="button" class="comic-btn comic-btn--coral comic-btn--block" id="st-safe-update-btn">
           🔄 更新 App 介面（保留記帳資料）

@@ -209,7 +209,7 @@ function writeCrossYearTransaction_(tx) {
     dateStr: match
       ? (match[1] + '-' + ('0' + match[2]).slice(-2) + '-' + ('0' + match[3]).slice(-2))
       : Utilities.formatDate(now, Session.getScriptTimeZone(), 'yyyy-MM-dd'),
-    categoryName: String(tx.categoryName || '其他').trim(),
+    categoryName: String(tx.category || tx.categoryName || '其他').trim(),
     amount: Number(tx.amountTWD || tx.amount) || 0,
     note: formatRecordNote_(tx),
     txId: String(tx.id || '').trim()

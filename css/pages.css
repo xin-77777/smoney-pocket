@@ -173,11 +173,11 @@
   text-align: right;
 }
 
-/* 分類貼紙格 */
+/* 分類貼紙格（4x4 整齊排列 16 種真實分類＋後方自訂圓鈕） */
 .category-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 10px 6px;
+  gap: 8px 6px;
   margin-bottom: 12px;
 }
 
@@ -185,11 +185,12 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
-  padding: 6px 2px;
-  border-radius: 14px;
+  gap: 4px;
+  padding: 5px 2px;
+  border-radius: 13px;
   border: 2px solid transparent;
   background: transparent;
+  min-width: 0;
   transition: background-color 0.12s ease, border-color 0.12s ease;
 }
 
@@ -199,13 +200,15 @@
 }
 
 .cat-item__name {
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 800;
+  line-height: 1.2;
   color: var(--ink);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 100%;
+  letter-spacing: -0.01em;
 }
 
 /* 備註列 */
