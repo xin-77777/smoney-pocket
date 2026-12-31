@@ -195,13 +195,22 @@ function openQuickLedgerSwitcher() {
   });
 }
 
+let viewingYear = new Date().getFullYear();
+
 const ctx = {
   showToast,
   openModal,
   closeModal,
   openEditTxModal,
   switchTab,
-  jumpToQuickEntryWithDate
+  jumpToQuickEntryWithDate,
+  getViewingYear: () => viewingYear,
+  setViewingYear: (y) => {
+    const parsed = parseInt(y, 10);
+    if (!Number.isNaN(parsed) && parsed >= 1912 && parsed <= 2100) {
+      viewingYear = parsed;
+    }
+  }
 };
 
 const views = {

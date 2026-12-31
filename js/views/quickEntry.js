@@ -4,6 +4,9 @@ import {
   escapeHtml,
   getTodayStr,
   getMonthKey,
+  parseDateStr,
+  normalizeDateStr,
+  formatYearMonthROC,
   formatMoney,
   toTWD,
   evaluateCalcExpr,
@@ -20,7 +23,8 @@ export function createQuickEntryView(ctx) {
   let note = '';
 
   function setDateAndFocus(dateStr) {
-    selectedDate = dateStr || getTodayStr();
+    selectedDate = normalizeDateStr(dateStr || getTodayStr());
+    ctx.setViewingYear(parseDateStr(selectedDate).getFullYear());
     render();
   }
 
@@ -495,7 +499,8 @@ export function createQuickEntryView(ctx) {
 
     container.querySelector('#qe-date-input').addEventListener('change', (e) => {
       if (e.target.value) {
-        selectedDate = e.target.value;
+        selectedDate = normalizeDateStr(e.target.value);
+        ctx.setViewingYear(parseDateStr(selectedDate).getFullYear());
         render();
       }
     });

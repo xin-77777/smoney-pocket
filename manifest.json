@@ -1,7 +1,7 @@
 {
   "name": "簡單記帳 Pocket (SMoney Pocket)",
   "short_name": "簡單記帳",
-  "description": "116 年度（2027）離線優先復古美漫普普風個人記帳 PWA，支援 Google 試算表雙向同步",
+  "description": "離線優先復古美漫普普風個人記帳 PWA，支援萬國曆、多帳本外幣換算與跨年度 Google 試算表雙向同步",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

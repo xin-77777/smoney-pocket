@@ -383,6 +383,34 @@
   text-align: center;
 }
 
+.cal-roc-banner {
+  font-size: 16px;
+  font-weight: 900;
+  text-align: center;
+  padding: 6px 10px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  border: 2px solid var(--border-color);
+  background: var(--surface-alt);
+}
+
+.cal-picker-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.cal-select {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 6px;
+  font-size: 13px;
+  font-weight: 900;
+  box-shadow: 2px 2px 0 var(--shadow-color);
+}
+
 .cal-nav {
   display: flex;
   align-items: center;

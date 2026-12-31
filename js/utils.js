@@ -26,7 +26,30 @@ export function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
-export const DEFAULT_ACCOUNTING_YEAR = 2027;
+export const MIN_CALENDAR_YEAR = 2020;
+export const MAX_CALENDAR_YEAR = 2035;
+
+export function toROCYear(adYear) {
+  return Number(adYear) - 1911;
+}
+
+export function formatYearROC(adYear) {
+  return `${adYear}年 (民國${toROCYear(adYear)}年)`;
+}
+
+export function formatYearMonthROC(adYear, month1Indexed) {
+  return `${adYear}年 (民國${toROCYear(adYear)}年) ${month1Indexed}月`;
+}
+
+export function getYearOptions(selectedYear) {
+  const minY = Math.min(MIN_CALENDAR_YEAR, selectedYear || MIN_CALENDAR_YEAR);
+  const maxY = Math.max(MAX_CALENDAR_YEAR, selectedYear || MAX_CALENDAR_YEAR);
+  const list = [];
+  for (let y = minY; y <= maxY; y++) {
+    list.push(y);
+  }
+  return list;
+}
 
 export function formatDateStr(date) {
   const y = date.getFullYear();
@@ -35,16 +58,17 @@ export function formatDateStr(date) {
   return `${y}-${m}-${d}`;
 }
 
-/**
- * 預設記帳日期：若系統年份早於 2027（民國 116 年），自動對齊至 2027-01-01；
- * 進入 2027 年後則直接回傳當日日期。
- */
 export function getTodayStr() {
-  const now = new Date();
-  if (now.getFullYear() < DEFAULT_ACCOUNTING_YEAR) {
-    return `${DEFAULT_ACCOUNTING_YEAR}-01-01`;
-  }
-  return formatDateStr(now);
+  return formatDateStr(new Date());
+}
+
+/**
+ * 確保任何日期字串都標準化為完整 YYYY-MM-DD 格式
+ */
+export function normalizeDateStr(dateStr) {
+  const m = String(dateStr || '').trim().match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (!m) return getTodayStr();
+  return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
 }
 
 export function parseDateStr(str) {

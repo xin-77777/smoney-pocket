@@ -5,34 +5,38 @@ import {
   getTodayStr,
   parseDateStr,
   formatMoney,
+  formatYearROC,
+  formatYearMonthROC,
+  toROCYear,
+  getYearOptions,
   toTWD
 } from '../utils.js';
 
 export function createReportsView(ctx) {
+  const initDate = parseDateStr(getTodayStr());
   let period = 'month'; // 'month' | 'halfYear' | 'year' | 'travel'
   let reportType = 'expense'; // 'expense' | 'income'
+  let viewYear = initDate.getFullYear();
+  let viewMonth = initDate.getMonth(); // 0-indexed
   let selectedTravelLedgerId = null;
   let expandedCatId = null;
 
   function filterTransactions(targetLedger) {
-    const today = parseDateStr(getTodayStr());
-    const curYear = today.getFullYear();
-    const curMonth = today.getMonth();
-
     return store.state.transactions.filter((tx) => {
       if (tx.ledgerId !== targetLedger.id) return false;
       if (period === 'travel') return true;
 
       const d = parseDateStr(tx.date);
       if (period === 'month') {
-        return d.getFullYear() === curYear && d.getMonth() === curMonth;
+        return d.getFullYear() === viewYear && d.getMonth() === viewMonth;
       }
       if (period === 'halfYear') {
-        const sixMonthsAgo = new Date(curYear, curMonth - 5, 1);
-        return d >= sixMonthsAgo;
+        const endDate = new Date(viewYear, viewMonth + 1, 0, 23, 59, 59);
+        const startDate = new Date(viewYear, viewMonth - 5, 1);
+        return d >= startDate && d <= endDate;
       }
       if (period === 'year') {
-        return d.getFullYear() === curYear;
+        return d.getFullYear() === viewYear;
       }
       return true;
     });
@@ -41,6 +45,8 @@ export function createReportsView(ctx) {
   function render() {
     const container = document.getElementById('tab-reports');
     if (!container) return;
+
+    ctx.setViewingYear(viewYear);
 
     const travelLedgers = store.state.ledgers.filter((l) => l.type === 'travel' || l.currency !== 'TWD');
     let targetLedger = store.getActiveLedger();
@@ -56,14 +62,46 @@ export function createReportsView(ctx) {
       }
     }
 
+    const yearOptions = getYearOptions(viewYear);
+    const periodLabel = period === 'year'
+      ? `${formatYearROC(viewYear)} 全年`
+      : (period === 'halfYear'
+        ? `截至 ${formatYearMonthROC(viewYear, viewMonth + 1)} 近半年`
+        : formatYearMonthROC(viewYear, viewMonth + 1));
+
     const periodHeader = `
       <div class="period-tabs" role="tablist">
-        <button type="button" class="period-tab ${period === 'month' ? 'is-active' : ''}" data-period="month">本月</button>
+        <button type="button" class="period-tab ${period === 'month' ? 'is-active' : ''}" data-period="month">單月</button>
         <button type="button" class="period-tab ${period === 'halfYear' ? 'is-active' : ''}" data-period="halfYear">近半年</button>
-        <button type="button" class="period-tab ${period === 'year' ? 'is-active' : ''}" data-period="year">今年</button>
+        <button type="button" class="period-tab ${period === 'year' ? 'is-active' : ''}" data-period="year">全年度</button>
         <button type="button" class="period-tab ${period === 'travel' ? 'is-active' : ''}" data-period="travel">旅遊專案</button>
       </div>
     `;
+
+    const calendarBar = period !== 'travel' ? `
+      <div class="comic-card" style="padding:10px 12px;">
+        <div class="cal-roc-banner num-font" id="rep-roc-title" style="margin-bottom:8px;">
+          📊 ${escapeHtml(periodLabel)}
+        </div>
+        <div class="cal-picker-row">
+          <button type="button" class="comic-btn comic-btn--sm" id="rep-prev-btn" aria-label="上一段期間">◀</button>
+          <select id="rep-year-select" class="comic-select cal-select num-font" aria-label="選擇統計年份">
+            ${yearOptions.map((y) => `
+              <option value="${y}" ${y === viewYear ? 'selected' : ''}>${y}年</option>
+            `).join('')}
+          </select>
+          ${period !== 'year' ? `
+            <select id="rep-month-select" class="comic-select cal-select num-font" aria-label="選擇統計月份">
+              ${Array.from({ length: 12 }, (_, idx) => `
+                <option value="${idx}" ${idx === viewMonth ? 'selected' : ''}>${idx + 1}月</option>
+              `).join('')}
+            </select>
+          ` : ''}
+          <button type="button" class="comic-btn comic-btn--sm" id="rep-next-btn" aria-label="下一段期間">▶</button>
+          <button type="button" class="comic-btn comic-btn--sm comic-btn--yellow" id="rep-today-btn">本月</button>
+        </div>
+      </div>
+    ` : '';
 
     if (period === 'travel' && !targetLedger) {
       container.innerHTML = `
@@ -185,6 +223,7 @@ export function createReportsView(ctx) {
 
     container.innerHTML = `
       ${periodHeader}
+      ${calendarBar}
       ${travelCardHtml}
 
       <!-- 圓餅圖與總覽卡片 -->
@@ -273,6 +312,54 @@ export function createReportsView(ctx) {
     `;
 
     bindPeriodEvents(container);
+
+    container.querySelector('#rep-prev-btn')?.addEventListener('click', () => {
+      if (period === 'year') {
+        viewYear -= 1;
+      } else {
+        viewMonth -= 1;
+        if (viewMonth < 0) {
+          viewMonth = 11;
+          viewYear -= 1;
+        }
+      }
+      expandedCatId = null;
+      render();
+    });
+
+    container.querySelector('#rep-next-btn')?.addEventListener('click', () => {
+      if (period === 'year') {
+        viewYear += 1;
+      } else {
+        viewMonth += 1;
+        if (viewMonth > 11) {
+          viewMonth = 0;
+          viewYear += 1;
+        }
+      }
+      expandedCatId = null;
+      render();
+    });
+
+    container.querySelector('#rep-year-select')?.addEventListener('change', (e) => {
+      viewYear = parseInt(e.target.value, 10);
+      expandedCatId = null;
+      render();
+    });
+
+    container.querySelector('#rep-month-select')?.addEventListener('change', (e) => {
+      viewMonth = parseInt(e.target.value, 10);
+      expandedCatId = null;
+      render();
+    });
+
+    container.querySelector('#rep-today-btn')?.addEventListener('click', () => {
+      const t = parseDateStr(getTodayStr());
+      viewYear = t.getFullYear();
+      viewMonth = t.getMonth();
+      expandedCatId = null;
+      render();
+    });
 
     container.querySelectorAll('[data-rep-type]').forEach((btn) => {
       btn.addEventListener('click', () => {

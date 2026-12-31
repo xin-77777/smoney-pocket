@@ -6,6 +6,9 @@ import {
   formatDateStr,
   formatMoney,
   formatCompactNet,
+  formatYearMonthROC,
+  toROCYear,
+  getYearOptions,
   toTWD,
   calculateStreak
 } from '../utils.js';
@@ -20,9 +23,12 @@ export function createCalendarView(ctx) {
     const container = document.getElementById('tab-calendar');
     if (!container) return;
 
+    ctx.setViewingYear(viewYear);
+
     const ledger = store.getActiveLedger();
     const todayStr = getTodayStr();
     const { currentStreak, bestStreak, dateSet } = calculateStreak(store.state.transactions, ledger.id);
+    const yearOptions = getYearOptions(viewYear);
 
     // 彙整當月每日淨收支
     const monthPrefix = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}`;
@@ -78,15 +84,26 @@ export function createCalendarView(ctx) {
         <div class="streak-stamp">${loggedToday ? '今日達標 ✓' : '快來打卡!'}</div>
       </div>
 
-      <!-- 當月日曆卡片 -->
+      <!-- 萬國曆日曆卡片 -->
       <div class="comic-card">
-        <div class="cal-nav">
+        <div class="cal-roc-banner num-font" id="cal-roc-title">
+          🗓️ ${escapeHtml(formatYearMonthROC(viewYear, viewMonth + 1))}
+        </div>
+
+        <div class="cal-picker-row">
           <button type="button" class="comic-btn comic-btn--sm" id="cal-prev-btn" aria-label="上個月">◀</button>
-          <div class="cal-nav__month num-font">${viewYear} 年 ${viewMonth + 1} 月</div>
-          <div style="display:flex; gap:6px;">
-            <button type="button" class="comic-btn comic-btn--sm comic-btn--yellow" id="cal-today-btn">今天</button>
-            <button type="button" class="comic-btn comic-btn--sm" id="cal-next-btn" aria-label="下個月">▶</button>
-          </div>
+          <select id="cal-year-select" class="comic-select cal-select num-font" aria-label="選擇年份">
+            ${yearOptions.map((y) => `
+              <option value="${y}" ${y === viewYear ? 'selected' : ''}>${y}年</option>
+            `).join('')}
+          </select>
+          <select id="cal-month-select" class="comic-select cal-select num-font" aria-label="選擇月份">
+            ${Array.from({ length: 12 }, (_, idx) => `
+              <option value="${idx}" ${idx === viewMonth ? 'selected' : ''}>${idx + 1}月</option>
+            `).join('')}
+          </select>
+          <button type="button" class="comic-btn comic-btn--sm" id="cal-next-btn" aria-label="下個月">▶</button>
+          <button type="button" class="comic-btn comic-btn--sm comic-btn--yellow" id="cal-today-btn">今天</button>
         </div>
 
         <div class="cal-weekdays">
@@ -157,6 +174,16 @@ export function createCalendarView(ctx) {
         viewMonth = 0;
         viewYear += 1;
       }
+      render();
+    });
+
+    container.querySelector('#cal-year-select').addEventListener('change', (e) => {
+      viewYear = parseInt(e.target.value, 10);
+      render();
+    });
+
+    container.querySelector('#cal-month-select').addEventListener('change', (e) => {
+      viewMonth = parseInt(e.target.value, 10);
       render();
     });
 

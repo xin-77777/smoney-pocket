@@ -43,7 +43,7 @@ function createDefaultState() {
     ledgers: [
       {
         id: 'ledger_daily_twd',
-        name: '116 日常帳本',
+        name: '日常台幣帳本',
         type: 'daily',
         currency: 'TWD',
         rateToTWD: 1,
@@ -81,6 +81,7 @@ function createDefaultState() {
     gasSync: {
       webAppUrl: '',
       lastCategorySyncAt: null,
+      lastCategorySyncYear: null,
       lastUploadAt: null
     },
     syncQueue: []
@@ -109,8 +110,8 @@ class Store {
     const def = createDefaultState();
     const rawLedgers = Array.isArray(data?.ledgers) && data.ledgers.length > 0 ? data.ledgers : def.ledgers;
     const ledgers = rawLedgers.map((lg) => (
-      lg.id === 'ledger_daily_twd' && lg.name === '日常台幣帳本'
-        ? { ...lg, name: '116 日常帳本' }
+      lg.id === 'ledger_daily_twd' && lg.name === '116 日常帳本'
+        ? { ...lg, name: '日常台幣帳本' }
         : lg
     ));
 
@@ -132,6 +133,7 @@ class Store {
       gasSync: {
         webAppUrl: typeof data?.gasSync?.webAppUrl === 'string' ? data.gasSync.webAppUrl : '',
         lastCategorySyncAt: data?.gasSync?.lastCategorySyncAt || null,
+        lastCategorySyncYear: data?.gasSync?.lastCategorySyncYear || null,
         lastUploadAt: data?.gasSync?.lastUploadAt || null
       },
       syncQueue: Array.isArray(data?.syncQueue) ? data.syncQueue : []

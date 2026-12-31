@@ -1,23 +1,24 @@
 import { store } from './store.js';
-import { toTWD } from './utils.js';
+import { toTWD, toROCYear, normalizeDateStr, parseDateStr } from './utils.js';
 
 /**
- * Google 試算表雙向同步客戶端（免金鑰 GAS Web App 版）
- * - GET：讀取「摘要」工作表中的支出類別清單並更新為漫畫貼紙分類按鈕
- * - POST：使用 text/plain;charset=utf-8 避開 CORS Preflight，批次上傳待同步帳務
+ * Google 試算表跨年度雙向同步客戶端（免金鑰 GAS Web App 版）
+ * - GET：自動帶入 ?year=當前民國年，讀取對應年度試算表「摘要」工作表中的支出類別並更新貼紙按鈕
+ * - POST：每筆帳務必帶完整 YYYY-MM-DD 日期（並附帶 rocYear / month），讓後端 GAS 自動路由至對應年度試算表與月份工作表
  */
 
-export async function syncCategoriesFromSheet() {
+export async function syncCategoriesFromSheet(rocYear) {
   const url = (store.state.gasSync?.webAppUrl || '').trim();
   if (!url) {
-    throw new Error('請先貼上並儲存 Apps Script Web App 網址');
+    throw new Error('請先貼上並儲存 GAS 同步網址');
   }
   if (!navigator.onLine) {
-    throw new Error('目前處於離線狀態，請連線後再同步類別');
+    throw new Error('目前處於離線狀態，請連線後再同步分類');
   }
 
+  const targetRocYear = Number(rocYear) > 0 ? Number(rocYear) : toROCYear(new Date().getFullYear());
   const sep = url.includes('?') ? '&' : '?';
-  const fetchUrl = `${url}${sep}action=categories&_t=${Date.now()}`;
+  const fetchUrl = `${url}${sep}year=${encodeURIComponent(targetRocYear)}&action=categories&_t=${Date.now()}`;
 
   const res = await fetch(fetchUrl, {
     method: 'GET',
@@ -29,24 +30,34 @@ export async function syncCategoriesFromSheet() {
   }
 
   const data = await res.json();
-  if (!data || data.ok === false) {
-    throw new Error(data?.error || '無法讀取試算表類別清單');
+
+  // 相容直接回傳陣列 ["餐飲", "交通"] 或物件 { ok: true, categories: [...] }
+  let names = [];
+  if (Array.isArray(data)) {
+    names = data;
+  } else if (data && data.ok === false) {
+    throw new Error(data.error || `無法讀取民國 ${targetRocYear} 年試算表分類`);
+  } else if (Array.isArray(data?.categories)) {
+    names = data.categories;
   }
 
-  const names = Array.isArray(data.categories) ? data.categories : [];
+  names = names.map((s) => String(s || '').trim()).filter(Boolean);
   if (names.length === 0) {
-    throw new Error('「摘要」工作表中未偵測到支出類別，請檢查標題欄位');
+    throw new Error(`民國 ${targetRocYear} 年「摘要」工作表中未偵測到支出類別`);
   }
 
   const updated = store.syncExpenseCategoriesFromSheet(names);
-  store.updateGasSyncMeta({ lastCategorySyncAt: new Date().toISOString() });
-  return { count: updated.length, names };
+  store.updateGasSyncMeta({
+    lastCategorySyncAt: new Date().toISOString(),
+    lastCategorySyncYear: targetRocYear
+  });
+  return { count: updated.length, names, rocYear: targetRocYear };
 }
 
 export async function uploadPendingTransactions() {
   const url = (store.state.gasSync?.webAppUrl || '').trim();
   if (!url) {
-    throw new Error('請先貼上並儲存 Apps Script Web App 網址');
+    throw new Error('請先貼上並儲存 GAS 同步網址');
   }
 
   const queue = store.getSyncQueue();
@@ -58,7 +69,6 @@ export async function uploadPendingTransactions() {
     throw new Error(`目前離線中，${queue.length} 筆待同步帳務已安全暫存於本機`);
   }
 
-  // 組裝完整交易欄位（附帶類別名稱、帳本名稱與折合台幣金額）
   const payloadItems = [];
   const staleIds = [];
 
@@ -70,9 +80,16 @@ export async function uploadPendingTransactions() {
     }
     const ledger = store.state.ledgers.find((l) => l.id === tx.ledgerId) || store.getActiveLedger();
     const cat = store.getCategory(tx.type, tx.categoryId);
+    const fullDate = normalizeDateStr(tx.date);
+    const parsedDate = parseDateStr(fullDate);
+    const adYear = parsedDate.getFullYear();
+
     payloadItems.push({
       id: tx.id,
-      date: tx.date,
+      date: fullDate, // 必帶完整 YYYY-MM-DD 日期，供後端自動判斷年度試算表與月份工作表
+      adYear,
+      rocYear: toROCYear(adYear),
+      month: parsedDate.getMonth() + 1,
       type: tx.type,
       categoryName: cat.name,
       amount: tx.amount,
@@ -91,7 +108,7 @@ export async function uploadPendingTransactions() {
     return { uploaded: 0, remaining: 0 };
   }
 
-  // 使用 text/plain;charset=utf-8 送出 JSON 字串，確保跨網域無需 OPTIONS Preflight
+  // 使用 text/plain;charset=utf-8 送出 JSON 字串，避開跨網域 CORS OPTIONS Preflight
   const res = await fetch(url, {
     method: 'POST',
     redirect: 'follow',
@@ -110,7 +127,6 @@ export async function uploadPendingTransactions() {
 
   const data = await res.json();
   if (!data || data.ok === false) {
-    // 若部分成功，仍清除已成功寫入的筆數
     if (Array.isArray(data?.syncedIds) && data.syncedIds.length > 0) {
       store.removeFromSyncQueue(data.syncedIds);
     }

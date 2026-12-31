@@ -1,37 +1,37 @@
 /**
  * ============================================================================
- * 簡單記帳 Pocket (SMoney Pocket) — 116支出趨勢預算（2027 年度）雙向同步模組
- * 檔案名稱：gas-sync.gs（免金鑰 Google Apps Script 版）
+ * 簡單記帳 Pocket (SMoney Pocket) — 跨年度 Google 試算表雙向同步模組（免金鑰 GAS）
+ * 檔案名稱：gas-sync.gs
  *
- * 【使用步驟】
- * 1. 開啟您的 Google 試算表「116支出趨勢預算」。
- * 2. 點擊上方選單「擴充功能」→「Apps Script」。
- * 3. 清空編輯器預設內容，將本檔案程式碼完整貼上並儲存（Ctrl+S）。
- * 4. 點擊右上角「部署」→「新增部署作業」→ 類型選擇「網頁應用程式」：
- *    - 說明：116支出趨勢預算同步
- *    - 執行身分：「我」
- *    - 誰可以存取：「所有人」
- * 5. 點擊「部署」並完成授權，複製產生的 Web App 網址（.../exec）。
- * 6. 貼入 App「帳本與設定 → 116 試算表同步中心」並按「儲存網址」即可開始使用！
+ * 【功能特色】
+ * 1. GET (?year=民國年)：依據 App 傳來的民國年參數（如 ?year=115 或 ?year=116），
+ *    自動開啟對應年度試算表的「摘要」工作表，抓回支出類別清單 JSON 更新 App 貼紙。
+ * 2. POST：接收 App 批次上傳的記帳資料（每筆必帶完整 YYYY-MM-DD 日期），
+ *    自動換算西元年/民國年與月份，寫入對應年度試算表的「一月～十二月」工作表。
+ *
+ * 【跨年度設定方式】
+ * 若您有多個年度的試算表，只需在下方 YEAR_SPREADSHEET_MAP 填入各民國年的試算表 ID；
+ * 若留空或未填寫該年度，則自動使用「目前這份試算表（getActiveSpreadsheet）」。
  * ============================================================================
  */
 
-const SHEET_116_CONFIG = {
-  YEAR_LABEL: '116支出趨勢預算 (2027)',
+const CROSS_YEAR_CONFIG = {
+  // 選填：跨年度試算表 ID 對照表（從試算表網址 /d/<這裡就是ID>/edit 複製）
+  // 範例：'115': '1AbCdEfGhIjKlMnOpQrStUvWxYz...', '116': '1ZyXwVuTsRqPoNmLkJiHgFeDcBa...'
+  YEAR_SPREADSHEET_MAP: {
+    // '115': '',
+    // '116': '',
+    // '117': ''
+  },
   SUMMARY_SHEET_NAME: '摘要',
   MONTH_SHEETS: [
     '一月', '二月', '三月', '四月', '五月', '六月',
     '七月', '八月', '九月', '十月', '十一月', '十二月'
   ],
-  // 摘要工作表中用來偵測「支出類別」欄位的標題關鍵字
   CATEGORY_HEADER_KEYWORDS: ['費用類別', '支出類別', '類別', '分類', '項目'],
-  // 排除彙總或非類別文字
   EXCLUDE_WORDS: ['總計', '合計', '小計', '總支出', '總收入', '預算', '結餘', '餘額', '本月', '年度', '備註', '日期', '金額']
 };
 
-/**
- * 統一回傳 JSON 格式（搭配前端簡單 GET 與 text/plain POST 可完美相容 CORS）
- */
 function buildJsonOutput_(payload) {
   return ContentService
     .createTextOutput(JSON.stringify(payload))
@@ -39,17 +39,37 @@ function buildJsonOutput_(payload) {
 }
 
 /**
- * GET：讀取「摘要」工作表中的自訂支出類別清單，回傳 JSON 陣列給 App 更新分類貼紙
+ * 依據民國年取得對應年度的試算表物件；若未設定對照表則回退至目前綁定的試算表
+ */
+function getSpreadsheetForRocYear_(rocYear) {
+  const key = String(rocYear || '').trim();
+  const mappedId = key && CROSS_YEAR_CONFIG.YEAR_SPREADSHEET_MAP[key]
+    ? String(CROSS_YEAR_CONFIG.YEAR_SPREADSHEET_MAP[key]).trim()
+    : '';
+  if (mappedId) {
+    return SpreadsheetApp.openById(mappedId);
+  }
+  return SpreadsheetApp.getActiveSpreadsheet();
+}
+
+/**
+ * GET：支援 ?year=當前民國年（例如 ?year=115），讀取該年度試算表「摘要」工作表的分類清單
  */
 function doGet(e) {
   try {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const summarySheet = ss.getSheetByName(SHEET_116_CONFIG.SUMMARY_SHEET_NAME);
+    const paramYear = e && e.parameter && e.parameter.year
+      ? parseInt(e.parameter.year, 10)
+      : (new Date().getFullYear() - 1911);
+    const rocYear = isNaN(paramYear) ? (new Date().getFullYear() - 1911) : paramYear;
+
+    const ss = getSpreadsheetForRocYear_(rocYear);
+    const summarySheet = ss.getSheetByName(CROSS_YEAR_CONFIG.SUMMARY_SHEET_NAME);
 
     if (!summarySheet) {
       return buildJsonOutput_({
         ok: false,
-        error: '找不到「' + SHEET_116_CONFIG.SUMMARY_SHEET_NAME + '」工作表，請確認試算表分頁名稱。'
+        year: rocYear,
+        error: '在試算表「' + ss.getName() + '」中找不到「' + CROSS_YEAR_CONFIG.SUMMARY_SHEET_NAME + '」工作表。'
       });
     }
 
@@ -57,8 +77,9 @@ function doGet(e) {
 
     return buildJsonOutput_({
       ok: true,
-      spreadsheet: SHEET_116_CONFIG.YEAR_LABEL,
-      sheetName: SHEET_116_CONFIG.SUMMARY_SHEET_NAME,
+      year: rocYear,
+      spreadsheetName: ss.getName(),
+      sheetName: CROSS_YEAR_CONFIG.SUMMARY_SHEET_NAME,
       categories: categories,
       count: categories.length,
       syncedAt: new Date().toISOString()
@@ -72,7 +93,7 @@ function doGet(e) {
 }
 
 /**
- * POST：接收 App 批次上傳的記帳資料，依日期判斷月份並追加寫入「一月～十二月」對應工作表
+ * POST：依每筆交易的完整 YYYY-MM-DD 日期自動判斷年度（民國年）與月份（一月～十二月）並寫入
  */
 function doPost(e) {
   const lock = LockService.getScriptLock();
@@ -86,21 +107,15 @@ function doPost(e) {
       : (body.transaction ? [body.transaction] : []);
 
     if (items.length === 0) {
-      return buildJsonOutput_({
-        ok: true,
-        syncedIds: [],
-        count: 0,
-        message: '目前沒有需要寫入的記帳資料'
-      });
+      return buildJsonOutput_({ ok: true, syncedIds: [], count: 0, message: '沒有需要寫入的記帳資料' });
     }
 
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
     const syncedIds = [];
     const errors = [];
 
     items.forEach(function (tx) {
       try {
-        appendOrUpdateMonthRecord_(ss, tx);
+        writeCrossYearTransaction_(tx);
         if (tx.id) syncedIds.push(tx.id);
       } catch (itemErr) {
         errors.push({
@@ -112,7 +127,6 @@ function doPost(e) {
 
     return buildJsonOutput_({
       ok: errors.length === 0,
-      spreadsheet: SHEET_116_CONFIG.YEAR_LABEL,
       syncedIds: syncedIds,
       count: syncedIds.length,
       errors: errors,
@@ -124,15 +138,10 @@ function doPost(e) {
       error: String(err && err.message ? err.message : err)
     });
   } finally {
-    try {
-      lock.releaseLock();
-    } catch (_) {}
+    try { lock.releaseLock(); } catch (_) {}
   }
 }
 
-/**
- * 從「摘要」工作表自動偵測類別欄位並擷取不重複清單
- */
 function readSummaryCategories_(sheet) {
   const lastRow = sheet.getLastRow();
   const lastCol = Math.min(sheet.getLastColumn(), 15);
@@ -147,7 +156,7 @@ function readSummaryCategories_(sheet) {
     for (let c = 0; c < values[r].length; c++) {
       const text = String(values[r][c] || '').trim();
       if (!text) continue;
-      const isHeader = SHEET_116_CONFIG.CATEGORY_HEADER_KEYWORDS.some(function (kw) {
+      const isHeader = CROSS_YEAR_CONFIG.CATEGORY_HEADER_KEYWORDS.some(function (kw) {
         return text === kw || text.indexOf(kw) !== -1;
       });
       if (isHeader) {
@@ -159,17 +168,14 @@ function readSummaryCategories_(sheet) {
     if (catColIdx !== -1) break;
   }
 
-  if (catColIdx === -1) {
-    headerRowIdx = 0;
-    catColIdx = 0;
-  }
+  if (catColIdx === -1) { headerRowIdx = 0; catColIdx = 0; }
 
   const seen = {};
   const categories = [];
   for (let r = headerRowIdx + 1; r < values.length; r++) {
     const val = String(values[r][catColIdx] || '').trim();
     if (!val || /^[\d,.$¥₩+-]+$/.test(val)) continue;
-    const excluded = SHEET_116_CONFIG.EXCLUDE_WORDS.some(function (w) {
+    const excluded = CROSS_YEAR_CONFIG.EXCLUDE_WORDS.some(function (w) {
       return val === w || val.indexOf(w) === 0;
     });
     if (excluded) continue;
@@ -178,20 +184,19 @@ function readSummaryCategories_(sheet) {
       categories.push(val);
     }
   }
-
   return categories;
 }
 
-/**
- * 依據日期（YYYY-MM-DD）判斷月份，寫入對應的「一月～十二月」工作表
- */
-function appendOrUpdateMonthRecord_(ss, tx) {
-  const dateStr = String(tx.date || '2027-01-01').trim();
+function writeCrossYearTransaction_(tx) {
+  const dateStr = String(tx.date || '').trim();
   const match = dateStr.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
-  const monthIdx = match
-    ? Math.max(0, Math.min(11, parseInt(match[2], 10) - 1))
-    : 0;
-  const monthSheetName = SHEET_116_CONFIG.MONTH_SHEETS[monthIdx];
+  const now = new Date();
+  const adYear = match ? parseInt(match[1], 10) : now.getFullYear();
+  const monthIdx = match ? Math.max(0, Math.min(11, parseInt(match[2], 10) - 1)) : now.getMonth();
+  const rocYear = adYear - 1911;
+
+  const ss = getSpreadsheetForRocYear_(rocYear);
+  const monthSheetName = CROSS_YEAR_CONFIG.MONTH_SHEETS[monthIdx];
 
   let sheet = ss.getSheetByName(monthSheetName);
   if (!sheet) {
@@ -201,14 +206,15 @@ function appendOrUpdateMonthRecord_(ss, tx) {
 
   const cols = detectMonthColumns_(sheet);
   const record = {
-    dateStr: dateStr,
+    dateStr: match
+      ? (match[1] + '-' + ('0' + match[2]).slice(-2) + '-' + ('0' + match[3]).slice(-2))
+      : Utilities.formatDate(now, Session.getScriptTimeZone(), 'yyyy-MM-dd'),
     categoryName: String(tx.categoryName || '其他').trim(),
     amount: Number(tx.amountTWD || tx.amount) || 0,
     note: formatRecordNote_(tx),
     txId: String(tx.id || '').trim()
   };
 
-  // 若工作表具備「同步ID」欄且已存在該筆 ID，則原地更新（對應 App 編輯）
   if (record.txId && cols.idCol > 0 && sheet.getLastRow() > cols.headerRow) {
     const idVals = sheet
       .getRange(cols.headerRow + 1, cols.idCol, sheet.getLastRow() - cols.headerRow, 1)
@@ -229,7 +235,6 @@ function detectMonthColumns_(sheet) {
   const scanRows = Math.min(5, Math.max(1, sheet.getLastRow()));
   const scanCols = Math.min(12, Math.max(5, sheet.getLastColumn()));
   const values = sheet.getRange(1, 1, scanRows, scanCols).getDisplayValues();
-
   const cols = { headerRow: 1, dateCol: 1, catCol: 2, amountCol: 3, noteCol: 4, idCol: 0 };
 
   for (let r = 0; r < values.length; r++) {
@@ -254,18 +259,15 @@ function detectMonthColumns_(sheet) {
       break;
     }
   }
-
   return cols;
 }
 
 function findNextWritableRow_(sheet, cols) {
   const lastRow = sheet.getLastRow();
   if (lastRow <= cols.headerRow) return cols.headerRow + 1;
-
   const numRows = lastRow - cols.headerRow;
   const catVals = sheet.getRange(cols.headerRow + 1, cols.catCol, numRows, 1).getDisplayValues();
   const amtVals = sheet.getRange(cols.headerRow + 1, cols.amountCol, numRows, 1).getDisplayValues();
-
   for (let i = numRows - 1; i >= 0; i--) {
     if (String(catVals[i][0]).trim() !== '' || String(amtVals[i][0]).trim() !== '') {
       return cols.headerRow + 1 + i + 1;
@@ -285,11 +287,7 @@ function writeRecordToRow_(sheet, row, cols, record) {
 function formatRecordNote_(tx) {
   const parts = [];
   if (tx.note) parts.push(String(tx.note).trim());
-  if (tx.currency && tx.currency !== 'TWD') {
-    parts.push('[' + tx.currency + ' ' + tx.amount + ']');
-  }
-  if (tx.type === 'income') {
-    parts.push('[收入]');
-  }
+  if (tx.currency && tx.currency !== 'TWD') parts.push('[' + tx.currency + ' ' + tx.amount + ']');
+  if (tx.type === 'income') parts.push('[收入]');
   return parts.join(' ');
 }

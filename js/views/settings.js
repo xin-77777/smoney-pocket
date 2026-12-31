@@ -1,5 +1,5 @@
 import { store } from '../store.js';
-import { CURRENCY_PRESETS, escapeHtml, formatMoney, getTodayStr } from '../utils.js';
+import { CURRENCY_PRESETS, escapeHtml, formatMoney, getTodayStr, toROCYear, formatYearROC, getYearOptions } from '../utils.js';
 import { syncCategoriesFromSheet, uploadPendingTransactions } from '../gasSync.js';
 
 const FOREIGN_CURRENCIES = ['JPY', 'KRW', 'MYR', 'SGD', 'USD'];
@@ -169,11 +169,14 @@ export function createSettingsView(ctx) {
     const isDark = store.state.theme === 'dark';
     const gasUrl = store.state.gasSync?.webAppUrl || '';
     const queueCount = store.getSyncQueue().length;
+    const viewingYear = ctx.getViewingYear();
+    const rocYear = toROCYear(viewingYear);
+    const yearOptions = getYearOptions(viewingYear);
     const lastSyncText = store.state.gasSync?.lastUploadAt
       ? `上次上傳：${new Date(store.state.gasSync.lastUploadAt).toLocaleString('zh-TW', { hour12: false })}`
       : (store.state.gasSync?.lastCategorySyncAt
-        ? `上次同步類別：${new Date(store.state.gasSync.lastCategorySyncAt).toLocaleString('zh-TW', { hour12: false })}`
-        : '離線時自動暫存於本機，連線後可批次上傳');
+        ? `上次同步民國${store.state.gasSync.lastCategorySyncYear || rocYear}年分類：${new Date(store.state.gasSync.lastCategorySyncAt).toLocaleString('zh-TW', { hour12: false })}`
+        : '離線時自動暫存於本機，連線後依每筆 YYYY-MM-DD 日期自動寫入對應年度與月份');
 
     container.innerHTML = `
       <!-- 1. 多帳本管理 -->
@@ -207,16 +210,16 @@ export function createSettingsView(ctx) {
         </div>
       </div>
 
-      <!-- 2. 116 試算表同步中心（免金鑰 GAS 版） -->
+      <!-- 2. 跨年度 Google 試算表同步中心（免金鑰 GAS 版） -->
       <div class="comic-card">
         <div class="section-heading">
-          <h2 class="section-heading__title">☁️ 116 試算表同步中心</h2>
+          <h2 class="section-heading__title">☁️ Google 試算表同步中心</h2>
           <span class="hp-status-tag ${queueCount > 0 ? 'hp-status-tag--danger' : 'hp-status-tag--safe'}" id="st-gas-queue-badge">
             ${queueCount > 0 ? `離線排隊 ${queueCount} 筆` : '已全部同步 ✓'}
           </span>
         </div>
         <div class="form-field" style="margin-bottom:10px;">
-          <label class="form-label" for="st-gas-url-input">GAS 同步網址（對接 116支出趨勢預算）</label>
+          <label class="form-label" for="st-gas-url-input">GAS 同步網址（免金鑰跨年度版）</label>
           <div style="display:flex; gap:8px;">
             <input
               type="url"
@@ -227,11 +230,19 @@ export function createSettingsView(ctx) {
             />
             <button type="button" class="comic-btn comic-btn--sm comic-btn--yellow" id="st-gas-save-btn" style="flex-shrink:0;">儲存網址</button>
           </div>
+        </div>
+        <div class="form-field" style="margin-bottom:10px;">
+          <label class="form-label" for="st-gas-year-select">同步分類目標年度（自動連動日曆／報表年份）</label>
+          <select id="st-gas-year-select" class="comic-select num-font">
+            ${yearOptions.map((y) => `
+              <option value="${y}" ${y === viewingYear ? 'selected' : ''}>${escapeHtml(formatYearROC(y))}（?year=${toROCYear(y)}）</option>
+            `).join('')}
+          </select>
           <div class="tx-row__note" style="margin-top:4px;">${escapeHtml(lastSyncText)}</div>
         </div>
         <div class="settings-stack">
           <button type="button" class="comic-btn comic-btn--yellow comic-btn--block" id="st-gas-sync-cats-btn">
-            🏷️ 從 116 試算表同步分類
+            🏷️ 同步分類（民國${rocYear}年 · ?year=${rocYear}）
           </button>
           <button type="button" class="comic-btn comic-btn--mint comic-btn--block" id="st-gas-upload-btn">
             ☁️ 上傳待同步帳務${queueCount > 0 ? `（排隊 ${queueCount} 筆）` : '（目前 0 筆）'}
@@ -273,7 +284,7 @@ export function createSettingsView(ctx) {
       <div class="comic-card comic-card--alt">
         <div class="section-heading">
           <h2 class="section-heading__title">🛡️ PWA 離線安全更新</h2>
-          <span class="section-heading__badge">v1.2.0</span>
+          <span class="section-heading__badge">v1.3.0</span>
         </div>
         <p style="margin:0 0 12px; font-size:14px; font-weight:700; color:var(--ink-muted);">
           點擊下方按鈕僅會清除 Service Worker 與 Cache Storage 介面快取並重新整理，<strong>完整保留 localStorage 內的帳務、設定與 GAS 同步網址</strong>。
@@ -284,30 +295,40 @@ export function createSettingsView(ctx) {
       </div>
     `;
 
-    // 116 試算表同步中心事件
+    // 跨年度 Google 試算表同步中心事件
     const gasUrlInput = container.querySelector('#st-gas-url-input');
+    const gasYearSelect = container.querySelector('#st-gas-year-select');
+    const syncCatsBtn = container.querySelector('#st-gas-sync-cats-btn');
+
+    gasYearSelect.addEventListener('change', (e) => {
+      const pickedAdYear = parseInt(e.target.value, 10);
+      ctx.setViewingYear(pickedAdYear);
+      const nextRoc = toROCYear(pickedAdYear);
+      syncCatsBtn.textContent = `🏷️ 同步分類（民國${nextRoc}年 · ?year=${nextRoc}）`;
+    });
+
     container.querySelector('#st-gas-save-btn').addEventListener('click', () => {
       const val = gasUrlInput.value.trim();
       store.setGasWebAppUrl(val);
-      ctx.showToast(val ? '✅ 已儲存 116 試算表 GAS 同步網址！' : '已清除 GAS 同步網址');
+      ctx.showToast(val ? '✅ 已儲存 GAS 同步網址！' : '已清除 GAS 同步網址');
     });
 
-    const syncCatsBtn = container.querySelector('#st-gas-sync-cats-btn');
     syncCatsBtn.addEventListener('click', async () => {
       const val = gasUrlInput.value.trim();
       if (val !== store.state.gasSync?.webAppUrl) {
         store.setGasWebAppUrl(val);
       }
+      const targetRoc = toROCYear(parseInt(gasYearSelect.value, 10));
       syncCatsBtn.disabled = true;
-      syncCatsBtn.textContent = '⏳ 正在從 116 試算表同步分類...';
+      syncCatsBtn.textContent = `⏳ 正在同步民國${targetRoc}年分類...`;
       try {
-        const res = await syncCategoriesFromSheet();
-        ctx.showToast(`🏷️ 已從 116「摘要」同步 ${res.count} 個分類貼紙！`);
+        const res = await syncCategoriesFromSheet(targetRoc);
+        ctx.showToast(`🏷️ 已從民國${res.rocYear}年「摘要」同步 ${res.count} 個分類貼紙！`);
       } catch (err) {
         ctx.showToast(`同步失敗：${err.message}`);
       } finally {
         syncCatsBtn.disabled = false;
-        syncCatsBtn.textContent = '🏷️ 從 116 試算表同步分類';
+        syncCatsBtn.textContent = `🏷️ 同步分類（民國${targetRoc}年 · ?year=${targetRoc}）`;
       }
     });
 
