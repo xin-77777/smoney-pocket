@@ -250,6 +250,9 @@ export function createSettingsView(ctx) {
           <button type="button" class="comic-btn comic-btn--mint comic-btn--block" id="st-gas-upload-btn">
             ☁️ 上傳待同步帳務${queueCount > 0 ? `（排隊 ${queueCount} 筆）` : '（目前 0 筆）'}
           </button>
+          <button type="button" class="comic-btn comic-btn--block" id="st-reset-cats-btn">
+            🍱 還原 16 種預設支出分類（不動記帳資料）
+          </button>
         </div>
       </div>
 
@@ -290,7 +293,7 @@ export function createSettingsView(ctx) {
       <div class="comic-card comic-card--alt">
         <div class="section-heading">
           <h2 class="section-heading__title">🛡️ PWA 離線安全更新</h2>
-          <span class="section-heading__badge">v1.4.0</span>
+          <span class="section-heading__badge">v1.4.1</span>
         </div>
         <p style="margin:0 0 12px; font-size:14px; font-weight:700; color:var(--ink-muted);">
           本機目前安全保存 <strong class="num-font">${totalSavedRecords} 筆</strong> 帳務（<code>smoney_records</code>）。點擊下方按鈕僅清除 Cache Storage 與重新註冊 Service Worker，<strong>絕不清除 localStorage 資料</strong>。
@@ -305,6 +308,11 @@ export function createSettingsView(ctx) {
     const gasUrlInput = container.querySelector('#st-gas-url-input');
     const gasYearSelect = container.querySelector('#st-gas-year-select');
     const syncCatsBtn = container.querySelector('#st-gas-sync-cats-btn');
+
+    container.querySelector('#st-reset-cats-btn').addEventListener('click', () => {
+      const list = store.resetExpenseCategoriesToDefault();
+      ctx.showToast(`🍱 已還原 ${list.length} 種真實支出分類（所有記帳資料完整保留）！`);
+    });
 
     gasYearSelect.addEventListener('change', (e) => {
       const pickedAdYear = parseInt(e.target.value, 10);

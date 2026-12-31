@@ -179,11 +179,12 @@ class Store {
         : lg
     ));
 
-    // 若尚未升級至 16 種雙名稱真實分類（schema < 2），無痛升級預設支出分類並保留使用者自訂分類
+    // 自動修復：若版本低於 v3、分類少於 3 項、或誤同步到「範本提示」，立即還原 16 種真實支出分類（保留自訂分類）
     let expenseCats;
     const rawExpense = Array.isArray(data?.categories?.expense) ? data.categories.expense : [];
-    const hasSchemaV2 = Number(data?.categoriesSchemaVersion) >= 2 && rawExpense.length > 0;
-    if (hasSchemaV2) {
+    const looksPolluted = rawExpense.length < 3 || rawExpense.some((c) => /範本提示|使用說明/.test(String(c?.label || c?.name || '')));
+    const hasSchemaV3 = Number(data?.categoriesSchemaVersion) >= 3 && rawExpense.length >= 3 && !looksPolluted;
+    if (hasSchemaV3) {
       expenseCats = rawExpense.map(normalizeCategoryObj);
     } else {
       const customExpense = rawExpense
@@ -212,7 +213,7 @@ class Store {
 
     const state = {
       version: 2,
-      categoriesSchemaVersion: 2,
+      categoriesSchemaVersion: 3,
       theme: data?.theme === 'dark' ? 'dark' : 'light',
       activeLedgerId: data?.activeLedgerId || def.activeLedgerId,
       ledgers,
@@ -414,11 +415,30 @@ class Store {
     this.save({ saveRecords: false });
   }
 
+  resetExpenseCategoriesToDefault() {
+    const customExpense = (this.state.categories.expense || []).filter((c) => c && c.isCustom);
+    this.state.categories.expense = [
+      ...REAL_EXPENSE_CATEGORIES.map((c) => ({ ...c })),
+      ...customExpense
+    ];
+    this.save({ saveRecords: false });
+    return this.state.categories.expense;
+  }
+
   /**
    * 依試算表「摘要」讀取到的支出類別名稱清單，自動更新 App 支出分類貼紙按鈕
-   * 若名稱命中既有的 sheetName 或 label，保留原本的精簡 label、圖示與貼紙顏色
+   * 防呆保護：過濾「範本提示」等無效字詞，若有效分類少於 3 項則拒絕覆蓋，保護現有 16 種分類
    */
   syncExpenseCategoriesFromSheet(names) {
+    const junkPattern = /^(範本提示|範本|使用說明|注意事項|提示|總計|合計|小計|預算|結餘)$/;
+    const cleanedNames = (Array.isArray(names) ? names : [])
+      .map((n) => String(n || '').trim())
+      .filter((n) => n && !junkPattern.test(n) && n.indexOf('範本提示') === -1);
+
+    if (cleanedNames.length < 3) {
+      throw new Error(`試算表「摘要」僅偵測到 ${cleanedNames.length} 個有效類別，已自動保留原本的 16 種分類不被覆蓋`);
+    }
+
     const existing = this.state.categories.expense || [];
     const presetPool = [...existing, ...REAL_EXPENSE_CATEGORIES];
     const findMatch = (rawName) => presetPool.find(
@@ -446,7 +466,7 @@ class Store {
       return fallbackEmojis[idx % fallbackEmojis.length];
     };
 
-    const nextList = names.map((rawName, idx) => {
+    const nextList = cleanedNames.map((rawName, idx) => {
       const sheetName = String(rawName).trim();
       const matched = findMatch(sheetName);
       if (matched) {
