@@ -251,7 +251,8 @@ function writeCrossYearTransaction_(tx) {
   const noteText = formatRecordNote_(tx) || catName;
 
   const record = {
-    dateObj: new Date(adYear, monthIdx, dayNum),
+    // 使用 YYYY/M/D 寫入，由試算表依本地時區原生解析為日期，徹底避免 GAS 與試算表時區差導致日期少一天
+    dateVal: adYear + '/' + (monthIdx + 1) + '/' + dayNum,
     categoryName: catName,
     amount: Number(tx.amountTWD || tx.amount) || 0,
     note: noteText,
@@ -329,7 +330,7 @@ function findNextWritableRow_(sheet, cols) {
 }
 
 function writeRecordToRow_(sheet, row, cols, record) {
-  if (cols.dateCol > 0) sheet.getRange(row, cols.dateCol).setValue(record.dateObj);
+  if (cols.dateCol > 0) sheet.getRange(row, cols.dateCol).setValue(record.dateVal);
   if (cols.noteCol > 0) sheet.getRange(row, cols.noteCol).setValue(record.note);
   if (cols.amountCol > 0) sheet.getRange(row, cols.amountCol).setValue(record.amount);
   if (cols.catCol > 0) sheet.getRange(row, cols.catCol).setValue(record.categoryName);
