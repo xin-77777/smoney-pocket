@@ -229,6 +229,7 @@ function writeCrossYearTransaction_(tx) {
   const now = new Date();
   const adYear = match ? parseInt(match[1], 10) : now.getFullYear();
   const monthIdx = match ? Math.max(0, Math.min(11, parseInt(match[2], 10) - 1)) : now.getMonth();
+  const dayNum = match ? parseInt(match[3], 10) : now.getDate();
   const rocYear = adYear - 1911;
 
   const ss = getSpreadsheetForRocYear_(rocYear);
@@ -236,18 +237,24 @@ function writeCrossYearTransaction_(tx) {
 
   let sheet = ss.getSheetByName(monthSheetName);
   if (!sheet) {
+    const alt1 = (monthIdx + 1) + '月';
+    const alt2 = ('0' + (monthIdx + 1)).slice(-2) + '月';
+    sheet = ss.getSheetByName(alt1) || ss.getSheetByName(alt2);
+  }
+  if (!sheet) {
     sheet = ss.insertSheet(monthSheetName);
-    sheet.appendRow(['日期', '類別', '金額', '備註', '同步ID']);
+    sheet.appendRow(['日期', '項目', '金額', '類別']);
   }
 
   const cols = detectMonthColumns_(sheet);
+  const catName = String(tx.category || tx.categoryName || '其他').trim();
+  const noteText = formatRecordNote_(tx) || catName;
+
   const record = {
-    dateStr: match
-      ? (match[1] + '-' + ('0' + match[2]).slice(-2) + '-' + ('0' + match[3]).slice(-2))
-      : Utilities.formatDate(now, Session.getScriptTimeZone(), 'yyyy-MM-dd'),
-    categoryName: String(tx.category || tx.categoryName || '其他').trim(),
+    dateObj: new Date(adYear, monthIdx, dayNum),
+    categoryName: catName,
     amount: Number(tx.amountTWD || tx.amount) || 0,
-    note: formatRecordNote_(tx),
+    note: noteText,
     txId: String(tx.id || '').trim()
   };
 
@@ -267,30 +274,34 @@ function writeCrossYearTransaction_(tx) {
   writeRecordToRow_(sheet, targetRow, cols, record);
 }
 
+/**
+ * 精準對應「一月～十二月」表頭：
+ * A 欄＝日期、B 欄＝項目（備註）、C 欄＝金額、D 欄＝類別
+ */
 function detectMonthColumns_(sheet) {
   const scanRows = Math.min(5, Math.max(1, sheet.getLastRow()));
   const scanCols = Math.min(12, Math.max(5, sheet.getLastColumn()));
   const values = sheet.getRange(1, 1, scanRows, scanCols).getDisplayValues();
-  const cols = { headerRow: 1, dateCol: 1, catCol: 2, amountCol: 3, noteCol: 4, idCol: 0 };
+  const cols = { headerRow: 2, dateCol: 1, noteCol: 2, amountCol: 3, catCol: 4, idCol: 0 };
 
   for (let r = 0; r < values.length; r++) {
     let hits = 0;
-    const found = { dateCol: 0, catCol: 0, amountCol: 0, noteCol: 0, idCol: 0 };
+    const found = { dateCol: 0, noteCol: 0, amountCol: 0, catCol: 0, idCol: 0 };
     for (let c = 0; c < values[r].length; c++) {
       const h = String(values[r][c] || '').trim();
       if (!h) continue;
       if (!found.dateCol && (h.indexOf('日期') !== -1 || h.indexOf('時間') !== -1)) { found.dateCol = c + 1; hits++; }
-      else if (!found.catCol && (h.indexOf('類別') !== -1 || h.indexOf('分類') !== -1 || h.indexOf('項目') !== -1)) { found.catCol = c + 1; hits++; }
+      else if (!found.catCol && (h.indexOf('類別') !== -1 || h.indexOf('分類') !== -1)) { found.catCol = c + 1; hits++; }
       else if (!found.amountCol && (h.indexOf('金額') !== -1 || h.indexOf('支出') !== -1 || h.indexOf('費用') !== -1 || h.indexOf('花費') !== -1)) { found.amountCol = c + 1; hits++; }
-      else if (!found.noteCol && (h.indexOf('備註') !== -1 || h.indexOf('說明') !== -1 || h.indexOf('內容') !== -1)) { found.noteCol = c + 1; hits++; }
+      else if (!found.noteCol && (h.indexOf('項目') !== -1 || h.indexOf('備註') !== -1 || h.indexOf('說明') !== -1 || h.indexOf('內容') !== -1)) { found.noteCol = c + 1; hits++; }
       else if (!found.idCol && (h.indexOf('同步ID') !== -1 || h.toUpperCase() === 'ID')) { found.idCol = c + 1; }
     }
-    if (hits >= 2) {
+    if (hits >= 3) {
       cols.headerRow = r + 1;
       cols.dateCol = found.dateCol || 1;
-      cols.catCol = found.catCol || 2;
+      cols.noteCol = found.noteCol || 2;
       cols.amountCol = found.amountCol || 3;
-      cols.noteCol = found.noteCol || 4;
+      cols.catCol = found.catCol || 4;
       cols.idCol = found.idCol;
       break;
     }
@@ -302,10 +313,15 @@ function findNextWritableRow_(sheet, cols) {
   const lastRow = sheet.getLastRow();
   if (lastRow <= cols.headerRow) return cols.headerRow + 1;
   const numRows = lastRow - cols.headerRow;
-  const catVals = sheet.getRange(cols.headerRow + 1, cols.catCol, numRows, 1).getDisplayValues();
+  const dateVals = sheet.getRange(cols.headerRow + 1, cols.dateCol, numRows, 1).getDisplayValues();
   const amtVals = sheet.getRange(cols.headerRow + 1, cols.amountCol, numRows, 1).getDisplayValues();
+  const catVals = sheet.getRange(cols.headerRow + 1, cols.catCol, numRows, 1).getDisplayValues();
   for (let i = numRows - 1; i >= 0; i--) {
-    if (String(catVals[i][0]).trim() !== '' || String(amtVals[i][0]).trim() !== '') {
+    if (
+      String(dateVals[i][0]).trim() !== '' ||
+      String(amtVals[i][0]).trim() !== '' ||
+      String(catVals[i][0]).trim() !== ''
+    ) {
       return cols.headerRow + 1 + i + 1;
     }
   }
@@ -313,10 +329,10 @@ function findNextWritableRow_(sheet, cols) {
 }
 
 function writeRecordToRow_(sheet, row, cols, record) {
-  if (cols.dateCol > 0) sheet.getRange(row, cols.dateCol).setValue(record.dateStr);
-  if (cols.catCol > 0) sheet.getRange(row, cols.catCol).setValue(record.categoryName);
-  if (cols.amountCol > 0) sheet.getRange(row, cols.amountCol).setValue(record.amount);
+  if (cols.dateCol > 0) sheet.getRange(row, cols.dateCol).setValue(record.dateObj);
   if (cols.noteCol > 0) sheet.getRange(row, cols.noteCol).setValue(record.note);
+  if (cols.amountCol > 0) sheet.getRange(row, cols.amountCol).setValue(record.amount);
+  if (cols.catCol > 0) sheet.getRange(row, cols.catCol).setValue(record.categoryName);
   if (cols.idCol > 0) sheet.getRange(row, cols.idCol).setValue(record.txId);
 }
 
